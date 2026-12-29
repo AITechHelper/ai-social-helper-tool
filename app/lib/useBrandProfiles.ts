@@ -73,6 +73,7 @@ function syncActiveToLocal(
     const activeBrandData = {
       profileId: profile.id,
       profileName: profile.name,
+      name: profile.name,
       niche: profile.niche,
       audience: profile.audience,
       tone: profile.tone,

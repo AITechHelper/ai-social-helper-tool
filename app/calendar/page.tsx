@@ -648,7 +648,7 @@ function CalendarPageInner() {
         const active = data.profiles.find((p: any) => p.id === data.activeProfileId);
         if (!active) return;
         // Merge into the local profile shape (calendar uses profileId, API returns id)
-        const merged = { ...localProfile, ...active, profileId: active.id };
+        const merged = { ...localProfile, ...active, profileId: active.id, profileName: active.name };
         setActiveBrandProfile(merged);
         // Update localStorage cache
         localStorage.setItem("ath_active_brand_profile", JSON.stringify(merged));
