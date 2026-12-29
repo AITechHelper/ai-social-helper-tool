@@ -20,6 +20,7 @@
     "@capacitor/push-notifications": "^8.0.3",
     "@capacitor/share": "^8.0.1",
     "@clerk/nextjs": "^6.37.2",
+    "@napi-rs/canvas": "^1.2.1",
     "@neondatabase/serverless": "^1.0.2",
     "@runwayml/sdk": "^3.17.0",
     "@vercel/blob": "^2.3.2",
