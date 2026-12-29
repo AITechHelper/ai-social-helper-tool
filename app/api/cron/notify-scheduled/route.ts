@@ -16,13 +16,13 @@ function getFirebaseApp(): admin.app.App {
   });
 }
 
-// POST /api/cron/notify-scheduled
+// GET /api/cron/notify-scheduled (Vercel Cron always sends GET)
 // Called by Vercel Cron at 10:00 UTC daily.
 // Finds all users with pending scheduled posts due today and sends push notifications.
-export async function POST(request: NextRequest) {
+export async function GET(request: NextRequest) {
   // Verify the request is from Vercel Cron
   const authHeader = request.headers.get("authorization");
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!process.env.CRON_SECRET || authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

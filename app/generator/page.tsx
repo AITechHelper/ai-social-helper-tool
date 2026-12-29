@@ -409,9 +409,10 @@ export default function Page() {
         if (brandData.hashtagCount)
           updates.hashtagCount = brandData.hashtagCount;
         if (brandData.imageStyle) updates.imageStyle = brandData.imageStyle;
-        setBrandProfileName(brandData.name || brandData.businessName || "");
+        setBrandProfileName(brandData.profileName || brandData.name || "");
       } catch {}
       setHasBrandProfile(true);
+      if (updates.niche && updates.audience) setCurrentStep(1);
     }
 
     // Apply all updates if any exist
@@ -543,7 +544,7 @@ export default function Page() {
         Math.random().toString(36).substring(2, 15) +
         Math.random().toString(36).substring(2, 15);
       sp.set("genId", genId);
-      window.location.href = `/post?${sp.toString()}`;
+      router.push(`/post?${sp.toString()}`);
     } catch (err: any) {
       setStatusMsg("");
       setErrorMsg(err?.message || "Failed to redirect.");
@@ -1178,17 +1179,6 @@ export default function Page() {
       </div>
 
       <div style={styles.container}>
-        {/* Active brand profile notice */}
-        {hasBrandProfile && brandProfileName && (
-          <div style={{ background: "rgba(44,107,237,0.1)", border: "1px solid rgba(44,107,237,0.25)", borderRadius: 10, padding: "10px 16px", marginBottom: 16, fontSize: 13, color: "#7eb3ff", display: "flex", alignItems: "center", gap: 8 }}>
-            <svg width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
-            </svg>
-            Using profile: <strong style={{ marginLeft: 2 }}>{brandProfileName}</strong>
-            <span style={{ opacity: 0.7, marginLeft: 4 }}>— settings pre-filled, edit any to override.</span>
-          </div>
-        )}
-
         {/* Step 0: Your Business */}
         {currentStep === 0 && (
           <div className={`slide-card ${slideDirection === "right" ? "slide-from-right" : "slide-from-left"}`}>
@@ -1363,6 +1353,7 @@ export default function Page() {
                 <div
                   onClick={async () => {
                     setPhotoSource("library");
+                    if (form.imageStyle === "branding_text_only") updateForm("imageStyle", "branding_text_photo");
                     if (mediaAssets.length === 0) {
                       setMediaLoading(true);
                       try {
@@ -1474,12 +1465,12 @@ export default function Page() {
                 </div>
               )}
 
-              {/* AI style picker — shown when "Generate Fresh" is selected */}
-              {photoSource === "ai" && (
+              {/* Look: the same choices for AI photos and the user's own */}
+              {(photoSource === "ai" || selectedAssetId) && (
                 <div style={{ marginBottom: 24 }}>
-                  <div style={{ fontSize: 13, fontWeight: 600, opacity: 0.6, marginBottom: 12 }}>Choose image style</div>
+                  <div style={{ fontSize: 13, fontWeight: 600, opacity: 0.6, marginBottom: 12 }}>Choose the look</div>
                   <div style={styles.styleCardGrid} className="ath-styleCardGrid">
-                    {imageStyles.filter((s) => GENERATOR_STYLE_VALUES.includes(s.value)).map((s) => (
+                    {imageStyles.filter((s) => GENERATOR_STYLE_VALUES.includes(s.value) && !(photoSource === "library" && s.value === "branding_text_only")).map((s) => (
                       <Tooltip key={s.value} text={s.tooltip}>
                         <div
                           style={{ ...styles.styleCard, ...(form.imageStyle === s.value ? styles.styleCardSelected : {}) }}
@@ -1724,6 +1715,12 @@ export default function Page() {
                     </div>
                   </div>
                   <div style={styles.previewItem}>
+                    <div style={styles.previewLabel}>Photo</div>
+                    <div style={styles.previewValue}>
+                      {photoSource === "library" && selectedAssetId ? mediaAssets.find((a) => a.id === selectedAssetId)?.name || "Your photo" : "Made by AI"}
+                    </div>
+                  </div>
+                  <div style={styles.previewItem}>
                     <div style={styles.previewLabel}>Image Style</div>
                     <div style={styles.previewValue}>{imageStyles.find((s) => s.value === form.imageStyle)?.name}</div>
                   </div>
@@ -1857,6 +1854,14 @@ export default function Page() {
               </div>
             </div>
           </div>
+        )}
+        {currentStep > 0 && currentStep < totalSteps - 1 && isStepComplete(0) && !(photoSource === "library" && !selectedAssetId) && (
+          <button
+            onClick={() => { setSlideDirection("right"); setCurrentStep(totalSteps - 1); scrollToTopInParent(); }}
+            style={{ display: "block", width: "100%", minHeight: 48, marginTop: 14, background: "none", border: "none", color: "#9dc0ff", fontSize: 14, fontWeight: 700, cursor: "pointer" }}
+          >
+            Skip to the end with these settings
+          </button>
         )}
       </div>
 

@@ -70,6 +70,23 @@ export async function getImage(id: string): Promise<string | null> {
   }
 }
 
+/** A saved post's photo: from the account, else from this device (older posts). */
+export async function getPostImage(id: string): Promise<string | null> {
+  try {
+    const res = await fetch(`/api/posts/${encodeURIComponent(id)}/image`);
+    if (res.ok) {
+      const blob = await res.blob();
+      return await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result as string);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(blob);
+      });
+    }
+  } catch {}
+  return getImage(id);
+}
+
 export async function deleteImage(id: string): Promise<void> {
   try {
     const db = await openDB();

@@ -39,6 +39,7 @@ export async function PUT(
       postType: body.postType,
       imageBase64: body.imageBase64,
       hasImage: body.hasImage,
+      imageStyle: body.imageStyle,
     });
     return NextResponse.json({ success: true });
   } catch (error) {

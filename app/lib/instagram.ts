@@ -104,6 +104,36 @@ export async function refreshLongLivedToken(
   return res.json();
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Instagram lets a sign-in be renewed once it is a day old and until it runs out at 60 days. */
+export function shouldRenewToken(expiresAt: Date | string | null, now = Date.now()): boolean {
+  if (!expiresAt) return false;
+  const left = new Date(expiresAt).getTime() - now;
+  return left > 0 && left < 45 * DAY_MS;
+}
+
+/** The connected account, renewed when it is getting old. A failed renewal is tried again next time. */
+export async function getFreshInstagramAccount(userId: string): Promise<InstagramAccount | null> {
+  const account = await getInstagramAccount(userId);
+  if (!account || !shouldRenewToken(account.tokenExpiresAt)) return account;
+  try {
+    const { access_token, expires_in } = await refreshLongLivedToken(account.accessToken);
+    const tokenExpiresAt = new Date(Date.now() + expires_in * 1000);
+    await upsertInstagramAccount({
+      userId,
+      instagramUserId: account.instagramUserId,
+      username: account.username,
+      accessToken: access_token,
+      tokenExpiresAt,
+    });
+    return { ...account, accessToken: access_token, tokenExpiresAt };
+  } catch (err: any) {
+    console.error("Instagram renewal failed:", String(err?.message ?? "").slice(0, 200));
+    return account;
+  }
+}
+
 // Get the correct Instagram user ID for publishing via the Graph API
 // The ID from direct Instagram OAuth may differ from the one needed for publishing
 async function getPublishableUserId(

@@ -23,7 +23,8 @@ export interface SavedPost {
   createdAt: string;
 }
 
-export async function getPosts(userId: string, limit = 50): Promise<SavedPost[]> {
+/** The user's posts, newest first, without their photos (see getPostImage). */
+export async function getPosts(userId: string, limit = 50, month?: string): Promise<SavedPost[]> {
   const rows = await sql`
     SELECT
       id,
@@ -31,7 +32,6 @@ export async function getPosts(userId: string, limit = 50): Promise<SavedPost[]>
       calendar_day   AS "calendarDay",
       month,
       has_image      AS "hasImage",
-      image_base64   AS "imageBase64",
       caption,
       hashtags,
       post_type      AS "postType",
@@ -42,10 +42,26 @@ export async function getPosts(userId: string, limit = 50): Promise<SavedPost[]>
       created_at     AS "createdAt"
     FROM saved_posts
     WHERE user_id = ${userId}
+      AND (${month ?? null}::text IS NULL OR month = ${month ?? null})
     ORDER BY created_at DESC
     LIMIT ${limit}
   `;
   return rows as SavedPost[];
+}
+
+/** A short fingerprint of the photo, so phones only download it when it changed. */
+export async function getPostImageTag(userId: string, postId: string): Promise<string | null> {
+  const rows = await sql`
+    SELECT md5(image_base64) AS tag FROM saved_posts WHERE id = ${postId} AND user_id = ${userId}
+  `;
+  return rows[0]?.tag ?? null;
+}
+
+export async function getPostImage(userId: string, postId: string): Promise<string | null> {
+  const rows = await sql`
+    SELECT image_base64 AS "imageBase64" FROM saved_posts WHERE id = ${postId} AND user_id = ${userId}
+  `;
+  return rows[0]?.imageBase64 ?? null;
 }
 
 export async function createPost(userId: string, post: SavedPost): Promise<SavedPost> {
@@ -70,7 +86,6 @@ export async function createPost(userId: string, post: SavedPost): Promise<Saved
       calendar_day AS "calendarDay",
       month,
       has_image    AS "hasImage",
-      image_base64 AS "imageBase64",
       caption, hashtags,
       post_type    AS "postType",
       image_style  AS "imageStyle",
@@ -95,6 +110,7 @@ export async function updatePost(
     postType?: string;
     imageBase64?: string;
     hasImage?: boolean;
+    imageStyle?: string;
   }
 ): Promise<void> {
   await sql`
@@ -102,6 +118,7 @@ export async function updatePost(
       caption      = COALESCE(${updates.caption ?? null}, caption),
       hashtags     = COALESCE(${updates.hashtags ?? null}, hashtags),
       post_type    = COALESCE(${updates.postType ?? null}, post_type),
+      image_style  = COALESCE(${updates.imageStyle ?? null}, image_style),
       image_base64 = COALESCE(${updates.imageBase64 ?? null}, image_base64),
       has_image    = COALESCE(${updates.hasImage ?? null}::boolean, has_image)
     WHERE id = ${postId} AND user_id = ${userId}

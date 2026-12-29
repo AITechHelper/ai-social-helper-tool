@@ -1,6 +1,6 @@
 import { auth } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
-import { getInstagramAccount, removeInstagramAccount } from "../../../lib/instagram";
+import { getFreshInstagramAccount, removeInstagramAccount } from "../../../lib/instagram";
 
 // GET /api/instagram/status — check if user has connected Instagram
 export async function GET() {
@@ -10,7 +10,7 @@ export async function GET() {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const account = await getInstagramAccount(userId);
+    const account = await getFreshInstagramAccount(userId);
 
     if (!account) {
       return NextResponse.json({ connected: false });

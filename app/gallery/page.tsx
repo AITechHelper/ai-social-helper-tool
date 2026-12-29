@@ -2,7 +2,10 @@
 
 import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { getImage, deleteImage } from "../lib/imageStorage";
+import PostImage from "../_components/PostImage";
+import { getImageStyleOption } from "../lib/imageStyleOptions";
+import { getPostImage, deleteImage } from "../lib/imageStorage";
+import { saveToDevice } from "../lib/saveToDevice";
 import { useToast } from "../_components/ToastProvider";
 
 type SavedPost = {
@@ -194,15 +197,6 @@ export default function GalleryPage() {
           : parsed;
         setPosts(filtered);
 
-        // Pre-load images: use imageBase64 from DB, fall back to IndexedDB
-        for (const post of filtered) {
-          if (post.imageBase64) {
-            setPostImages((prev) => ({ ...prev, [post.id]: post.imageBase64! }));
-          } else if (post.hasImage) {
-            const img = await getImage(post.id);
-            if (img) setPostImages((prev) => ({ ...prev, [post.id]: img }));
-          }
-        }
       } catch (err) {
         console.error("Error loading posts:", err);
       } finally {
@@ -218,20 +212,13 @@ export default function GalleryPage() {
       if (!selectedPost) { setSelectedImage(null); return; }
       if (postImages[selectedPost.id]) {
         setSelectedImage(postImages[selectedPost.id]);
-      } else if (selectedPost.imageBase64) {
-        setSelectedImage(selectedPost.imageBase64);
-        setPostImages((prev) => ({ ...prev, [selectedPost.id]: selectedPost.imageBase64! }));
-      } else if (selectedPost.hasImage) {
-        const img = await getImage(selectedPost.id);
-        if (img) {
-          setSelectedImage(img);
-          setPostImages((prev) => ({ ...prev, [selectedPost.id]: img }));
-        } else {
-          setSelectedImage(null);
-        }
-      } else {
-        setSelectedImage(null);
+        return;
       }
+      setSelectedImage(null);
+      if (!selectedPost.hasImage) return;
+      const { id } = selectedPost;
+      const img = await getPostImage(id);
+      if (img) setPostImages((prev) => ({ ...prev, [id]: img }));
     }
     loadSelectedImage();
   }, [selectedPost, postImages]);
@@ -245,7 +232,11 @@ export default function GalleryPage() {
 
   const handleDelete = async (id: string) => {
     // Delete from DB
-    await fetch(`/api/posts/${id}`, { method: "DELETE" });
+    const res = await fetch(`/api/posts/${id}`, { method: "DELETE" }).catch(() => null);
+    if (!res?.ok) {
+      addToast("That post couldn't be deleted. Please try again.", "error");
+      return;
+    }
 
     // Also clean up local IndexedDB cache
     try { await deleteImage(id); } catch {}
@@ -267,13 +258,9 @@ export default function GalleryPage() {
 
   const handleDownloadImage = () => {
     if (!selectedImage || !selectedPost) return;
-    const a = document.createElement("a");
-    a.href = selectedImage;
-    a.download = `post-${selectedPost.id}.jpg`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    addToast("Image downloaded!", "success");
+    saveToDevice(selectedImage, `post-${selectedPost.id}.jpg`)
+      .then(() => addToast("Image saved", "success"))
+      .catch(() => addToast("The image couldn\'t be saved. Please try again.", "error"));
   };
 
   const formatDate = (dateStr: string) => {
@@ -302,6 +289,9 @@ export default function GalleryPage() {
       display: "flex",
       alignItems: "center",
       justifyContent: "space-between",
+      flexDirection: "row-reverse",
+      flexWrap: "wrap",
+      gap: 12,
       marginBottom: 24,
       paddingTop: 50,
     },
@@ -546,19 +536,16 @@ export default function GalleryPage() {
               Dashboard
             </button>
           </div>
-          <div style={{ textAlign: "right" }}>
+          <div>
             <h1 style={styles.title}>Gallery</h1>
             <p style={styles.subtitle}>
               <span style={{ fontSize: 16 }}>🖼️</span>
-              {posts.length} saved posts
+              {loadingImages ? "Loading your posts…" : `${posts.length} saved post${posts.length === 1 ? "" : "s"}`}
               {filterProfileName && (
                 <span style={{ marginLeft: 8, color: "#f472b6" }}>
                   for {filterProfileName}
                 </span>
               )}
-            </p>
-            <p style={{ fontSize: 11, opacity: 0.45, margin: "6px 0 0", fontStyle: "italic" }}>
-              Posts are saved to the device they were generated on
             </p>
           </div>
         </div>
@@ -605,7 +592,7 @@ export default function GalleryPage() {
         )}
 
         {/* Posts Grid */}
-        {posts.length === 0 ? (
+        {loadingImages ? null : posts.length === 0 ? (
           <div style={styles.emptyState}>
             <div style={{ fontSize: 48, marginBottom: 16 }}>🖼️</div>
             <div style={styles.emptyText}>
@@ -634,8 +621,9 @@ export default function GalleryPage() {
                 <div
                   style={{
                     width: "100%",
-                    aspectRatio: "1",
+                    aspectRatio: "4 / 5",
                     borderRadius: 10,
+                    overflow: "hidden",
                     marginBottom: 12,
                     background:
                       "linear-gradient(135deg, rgba(44, 107, 237, 0.1) 0%, rgba(124, 58, 237, 0.1) 100%)",
@@ -647,6 +635,14 @@ export default function GalleryPage() {
                     border: "1px solid rgba(255, 255, 255, 0.08)",
                   }}
                 >
+                  {post.hasImage ? (
+                    <PostImage
+                      id={post.id}
+                      alt=""
+                      style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                      fallback={<div style={{ fontSize: 12, opacity: 0.5 }}>Photo not found</div>}
+                    />
+                  ) : (<>
                   <div style={{ color: "rgba(255, 255, 255, 0.6)" }}>
                     {getImageStyleMeta(post.imageStyle).svg}
                   </div>
@@ -660,6 +656,7 @@ export default function GalleryPage() {
                   >
                     {getImageStyleMeta(post.imageStyle).label}
                   </div>
+                  </>)}
                 </div>
 
                 <div style={styles.postHeader}>
@@ -672,7 +669,7 @@ export default function GalleryPage() {
                 <div style={styles.postMeta}>
                   <span>{post.tone}</span>
                   <span>•</span>
-                  <span>{post.imageStyle}</span>
+                  <span>{getImageStyleOption(post.imageStyle as any)?.name ?? "Post"}</span>
                 </div>
               </div>
             ))}
@@ -824,7 +821,7 @@ export default function GalleryPage() {
                     <div style={styles.metaItem}>
                       <div style={styles.metaLabel}>Image Style</div>
                       <div style={styles.metaValue}>
-                        {selectedPost.imageStyle}
+                        {getImageStyleOption(selectedPost.imageStyle as any)?.name ?? "Post"}
                       </div>
                     </div>
                   </div>

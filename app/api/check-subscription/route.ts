@@ -12,8 +12,9 @@ export async function GET() {
 
     let entitlement = await getUserEntitlement(userId);
 
-    // Brand new user or inactive — put them on free plan automatically
-    if (!entitlement || entitlement.subscriptionStatus !== "active") {
+    // Brand new user: start on the free plan. A lapsed subscription keeps its
+    // record, so it picks up again when the card goes through.
+    if (!entitlement) {
       await upsertUserEntitlement({
         clerkUserId: userId,
         subscriptionStatus: "active",
@@ -28,7 +29,8 @@ export async function GET() {
 
     return NextResponse.json({
       status: "active",
-      plan: entitlement.plan,
+      plan: entitlement.subscriptionStatus === "active" ? entitlement.plan : "free",
+      paymentDue: entitlement.subscriptionStatus === "past_due",
       currentPeriodEnd: entitlement.currentPeriodEnd,
     });
   } catch (error) {

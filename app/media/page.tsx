@@ -237,19 +237,6 @@ export default function MediaPage() {
         createdAt: now.toISOString(),
       };
 
-      // 3. Save to localStorage gallery so calendar shows it immediately
-      if (planDay) {
-        try {
-          const gallery: any[] = JSON.parse(localStorage.getItem("ath_gallery") || "[]");
-          // Remove any existing post for this day+month so planned post replaces it
-          const filtered = gallery.filter(
-            (p) => !(p.calendarDay === planDay && p.month === month)
-          );
-          filtered.unshift(plannedPost);
-          localStorage.setItem("ath_gallery", JSON.stringify(filtered));
-        } catch {}
-      }
-
       // 4. Persist to DB (imageBase64 included for cross-device access)
       const saveRes = await fetch("/api/posts", {
         method: "POST",

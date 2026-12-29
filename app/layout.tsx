@@ -3,11 +3,11 @@ import { Geist, Geist_Mono } from "next/font/google";
 import { ClerkProvider } from "@clerk/nextjs";
 import "./globals.css";
 import ScrollToTopOnRouteChange from "./_components/ScrollToTopOnRouteChange";
-import Header from "./_components/Header";
 import Footer from "./_components/Footer";
 import { ToastProvider } from "./_components/ToastProvider";
 import NotificationsProvider from "./_components/NotificationsProvider";
 import UpgradeButton from "./_components/UpgradeButton";
+import TabBar from "./_components/TabBar";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -36,7 +36,7 @@ export default function RootLayout({
     <ClerkProvider>
       <html lang="en">
         <head>
-          <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+          <meta name="viewport" content="width=device-width, initial-scale=1" />
         </head>
         <body
           className={`${geistSans.variable} ${geistMono.variable} antialiased`}
@@ -44,10 +44,10 @@ export default function RootLayout({
           <ToastProvider>
             <NotificationsProvider />
             <ScrollToTopOnRouteChange />
-            <Header />
             <UpgradeButton />
             {children}
             <Footer />
+            <TabBar />
           </ToastProvider>
         </body>
       </html>

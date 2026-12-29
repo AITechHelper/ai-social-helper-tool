@@ -34,6 +34,16 @@ export async function getMediaAssets(userId: string): Promise<MediaAsset[]> {
   return rows as MediaAsset[];
 }
 
+/** One photo, only if it belongs to this user. */
+export async function getMediaAsset(userId: string, assetId: string): Promise<Pick<MediaAsset, "id" | "imageBase64"> | null> {
+  const rows = await sql`
+    SELECT id, image_base64 AS "imageBase64"
+    FROM media_assets
+    WHERE id = ${assetId} AND user_id = ${userId}
+  `;
+  return rows[0] ?? null;
+}
+
 export async function createMediaAsset(
   userId: string,
   asset: {

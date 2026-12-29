@@ -12,7 +12,7 @@ type SubscriptionData = {
 
 type TokenData = {
   tokensUsed: number;
-  totalTokens: number;
+  totalMonthlyTokens: number;
   remaining: number;
 };
 
@@ -72,7 +72,7 @@ export default function ManagePage() {
   const planKey = sub?.plan ?? "free";
   const planLabel = PLAN_LABELS[planKey] ?? planKey;
   const isPaid = planKey !== "free" && planKey !== null;
-  const totalTokens = tokens?.totalTokens ?? 0;
+  const totalTokens = tokens?.totalMonthlyTokens ?? 0;
   const tokensUsed = tokens?.tokensUsed ?? 0;
   const tokenPct = totalTokens > 0 ? Math.min((tokensUsed / totalTokens) * 100, 100) : 0;
 

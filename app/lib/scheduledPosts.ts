@@ -139,41 +139,6 @@ export async function updateScheduledPost(
     status?: "pending" | "published" | "skipped";
   }
 ): Promise<void> {
-  const fields: string[] = ["updated_at = NOW()"];
-  const values: any[] = [];
-
-  if (data.platform !== undefined) {
-    values.push(data.platform);
-    fields.push(`platform = $${values.length}`);
-  }
-  if (data.scheduledFor !== undefined) {
-    values.push(data.scheduledFor.toISOString());
-    fields.push(`scheduled_for = $${values.length}`);
-  }
-  if (data.captionOverride !== undefined) {
-    values.push(data.captionOverride);
-    fields.push(`caption_override = $${values.length}`);
-  }
-  if (data.hashtagsOverride !== undefined) {
-    values.push(data.hashtagsOverride);
-    fields.push(`hashtags_override = $${values.length}`);
-  }
-  if (data.status !== undefined) {
-    values.push(data.status);
-    fields.push(`status = $${values.length}`);
-    if (data.status === "published") {
-      fields.push("published_at = NOW()");
-    }
-  }
-
-  values.push(id);
-  values.push(userId);
-
-  const setClause = fields.join(", ");
-  const idIdx = values.length - 1;
-  const userIdx = values.length;
-
-  // Use tagged template for safety — rebuild with neon tagged template
   await sql`
     UPDATE scheduled_posts
     SET updated_at = NOW(),

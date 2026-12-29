@@ -4,9 +4,10 @@ import React, { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { SignOutButton, useUser, useClerk } from "@clerk/nextjs";
 import { Capacitor } from "@capacitor/core";
-import { getImage, deleteImage } from "../lib/imageStorage";
+import { getPostImage, deleteImage } from "../lib/imageStorage";
 import { useTokenBalance } from "../lib/useTokenBalance";
 import OutOfTokensModal from "../_components/OutOfTokensModal";
+import { saveToDevice } from "../lib/saveToDevice";
 import { useToast } from "../_components/ToastProvider";
 import { useBrandProfiles, type BrandProfile } from "../lib/useBrandProfiles";
 import { useInstagram } from "../lib/useInstagram";
@@ -98,18 +99,10 @@ export default function DashboardPage() {
           const data = await res.json();
           const posts: SavedPost[] = data.posts ?? [];
           setRecentPosts(posts);
-          // Use imageBase64 from DB directly; fall back to IndexedDB for older posts
-          for (const post of posts) {
-            if (post.imageBase64) {
-              setPostImages((prev) => ({
-                ...prev,
-                [post.id]: post.imageBase64!,
-              }));
-            } else if (post.hasImage) {
-              const img = await getImage(post.id);
-              if (img) setPostImages((prev) => ({ ...prev, [post.id]: img }));
-            }
-          }
+          await Promise.all(posts.filter((p) => p.hasImage).map(async (post) => {
+            const img = await getPostImage(post.id);
+            if (img) setPostImages((prev) => ({ ...prev, [post.id]: img }));
+          }));
         }
       } catch {}
     }
@@ -315,10 +308,13 @@ export default function DashboardPage() {
   };
 
   const handleDeletePost = async (id: string) => {
+    const res = await fetch(`/api/posts/${id}`, { method: "DELETE" }).catch(() => null);
+    if (!res?.ok) {
+      addToast("That post couldn't be deleted. Please try again.", "error");
+      return;
+    }
     await deleteImage(id);
-    const updated = recentPosts.filter((p) => p.id !== id);
-    setRecentPosts(updated);
-    localStorage.setItem("ath_gallery", JSON.stringify(updated));
+    setRecentPosts((prev) => prev.filter((p) => p.id !== id));
     setPostImages((prev) => {
       const newImages = { ...prev };
       delete newImages[id];
@@ -330,13 +326,9 @@ export default function DashboardPage() {
 
   const handleDownloadImage = () => {
     if (!selectedPost || !postImages[selectedPost.id]) return;
-    const a = document.createElement("a");
-    a.href = postImages[selectedPost.id];
-    a.download = `post-${selectedPost.id}.jpg`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    addToast("Image downloaded!", "success");
+    saveToDevice(postImages[selectedPost.id], `post-${selectedPost.id}.jpg`)
+      .then(() => addToast("Image saved", "success"))
+      .catch(() => addToast("The image couldn\'t be saved. Please try again.", "error"));
   };
 
   const formatDate = (dateStr: string) => {

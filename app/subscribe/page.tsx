@@ -115,7 +115,8 @@ function SubscribeContent() {
         if (res.ok) {
           router.push("/dashboard");
         } else {
-          alert("Failed to activate free plan. Please try again.");
+          const data = await res.json().catch(() => null);
+          alert(data?.error || "The free plan couldn't be started. Please try again.");
           setLoadingPlan(null);
         }
         return;

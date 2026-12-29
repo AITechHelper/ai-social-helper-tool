@@ -2,33 +2,14 @@ import { auth } from "@clerk/nextjs/server";
 import { NextRequest, NextResponse } from "next/server";
 import { neon } from "@neondatabase/serverless";
 import { getScheduledPostBySavedPostId, markScheduledPostPublished } from "../../../../lib/scheduledPosts";
-import { getInstagramAccount, publishToInstagram } from "../../../../lib/instagram";
+import { getFreshInstagramAccount, publishToInstagram } from "../../../../lib/instagram";
 import { getFacebookPage, publishToFacebook } from "../../../../lib/facebook";
+import { uploadImageTemporarily } from "../../../../lib/tempImage";
 
 let _sql: ReturnType<typeof neon> | null = null;
 function sql(strings: TemplateStringsArray, ...values: any[]): Promise<any[]> {
   if (!_sql) _sql = neon(process.env.DATABASE_URL!);
   return (_sql as any)(strings, ...values);
-}
-
-async function uploadImageTemporarily(base64DataUrl: string): Promise<string> {
-  const base64Data = base64DataUrl.replace(/^data:image\/\w+;base64,/, "");
-  const imgbbKey = process.env.IMGBB_API_KEY;
-
-  if (!imgbbKey) {
-    throw new Error("Image hosting not configured. Please add IMGBB_API_KEY to your environment variables.");
-  }
-
-  const formData = new FormData();
-  formData.append("key", imgbbKey);
-  formData.append("image", base64Data);
-  formData.append("expiration", "600");
-
-  const res = await fetch("https://api.imgbb.com/1/upload", { method: "POST", body: formData });
-  if (!res.ok) throw new Error("Failed to upload image for publishing");
-
-  const data = await res.json();
-  return data.data.display_url || data.data.image?.url || data.data.url;
 }
 
 // POST /api/scheduled-posts/[id]/publish — publish a scheduled post now
@@ -96,7 +77,7 @@ export async function POST(
     const errors: string[] = [];
 
     if (scheduled.platform === "instagram" || scheduled.platform === "both") {
-      const account = await getInstagramAccount(userId);
+      const account = await getFreshInstagramAccount(userId);
       if (!account) {
         errors.push("Instagram not connected");
       } else if (account.tokenExpiresAt && new Date(account.tokenExpiresAt) < new Date()) {

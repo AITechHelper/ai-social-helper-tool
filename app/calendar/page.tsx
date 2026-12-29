@@ -1,13 +1,15 @@
 "use client";
 
-import React, { useMemo, useState, useEffect, useCallback, Suspense } from "react";
+import React, { useMemo, useState, useEffect, useCallback, useRef, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { getImageStyleOption, type ImageStyleValue } from "../lib/imageStyleOptions";
 import { useTokenBalance } from "../lib/useTokenBalance";
+import { saveToDevice } from "../lib/saveToDevice";
 import { useToast } from "../_components/ToastProvider";
 import OutOfTokensModal from "../_components/OutOfTokensModal";
-import { getImage, saveImage } from "../lib/imageStorage";
-import { applyRawTreatment, applyPhotoWithText, applyBrandingPhotoOnly, applyBrandingWithPhotoAndText } from "../lib/photoTreatments";
+import { getPostImage, saveImage } from "../lib/imageStorage";
+import { composePost } from "../lib/composePost";
+import { cleanHeadline } from "../lib/brandLook";
 import { useInstagram } from "../lib/useInstagram";
 import { useFacebook } from "../lib/useFacebook";
 import {
@@ -522,6 +524,7 @@ function CalendarPageInner() {
   const [fbPostStatus, setFbPostStatus] = useState<"idle" | "posting" | "success" | "error">("idle");
 
   // Drawer state
+  const drawerPostId = useRef("");
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [extraDetails, setExtraDetails] = useState("");
   const [userThought, setUserThought] = useState("");
@@ -541,6 +544,10 @@ function CalendarPageInner() {
   const [scheduleSaving, setScheduleSaving] = useState(false);
   const [schedulePublishing, setSchedulePublishing] = useState(false);
   const [drawerScheduledPost, setDrawerScheduledPost] = useState<any>(null);
+
+  // The month being looked at, so a slow reply for another month is ignored
+  const monthOnScreen = useRef("");
+  monthOnScreen.current = `${currentYear}-${String(currentMonth + 1).padStart(2, "0")}`;
 
   // Generate a niche template via OpenAI and persist to DB + localStorage
   async function generateNicheTemplate() {
@@ -595,25 +602,23 @@ function CalendarPageInner() {
     } catch {}
   }, [currentYear, currentMonth]);
 
-  // Load gallery data for current month
-  const loadGalleryData = useCallback(() => {
+  // Load this month's posts from the account
+  const loadGalleryData = useCallback(async () => {
+    const monthKey = `${currentYear}-${String(currentMonth + 1).padStart(2, "0")}`;
     try {
-      const gallery: SavedPost[] = JSON.parse(localStorage.getItem("ath_gallery") || "[]");
-      const monthKey = `${currentYear}-${String(currentMonth + 1).padStart(2, "0")}`;
+      const res = await fetch(`/api/posts?month=${monthKey}&limit=200`);
+      if (!res.ok) throw new Error();
+      const posts: SavedPost[] = (await res.json()).posts ?? [];
       const map = new Map<number, SavedPost>();
-      gallery.forEach((p) => {
-        if (p.month === monthKey && p.calendarDay) {
-          const existing = map.get(p.calendarDay);
-          if (!existing || new Date(p.createdAt) > new Date(existing.createdAt)) {
-            map.set(p.calendarDay, p);
-          }
-        }
-      });
-      setDayPostsMap(map);
+      // Newest first, so the first one seen for a day is the latest.
+      for (const p of posts) {
+        if (p.calendarDay && p.month === monthKey && !map.has(p.calendarDay)) map.set(p.calendarDay, p);
+      }
+      if (monthOnScreen.current === monthKey) setDayPostsMap(map);
     } catch {
-      setDayPostsMap(new Map());
+      addToast("Your saved posts didn't load. Reopen the calendar to try again.", "error");
     }
-  }, [currentYear, currentMonth]);
+  }, [currentYear, currentMonth, addToast]);
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -659,6 +664,7 @@ function CalendarPageInner() {
 
   // Load gallery on mount and month change
   useEffect(() => {
+    setDayPostsMap(new Map());
     loadGalleryData();
   }, [loadGalleryData]);
 
@@ -743,8 +749,9 @@ function CalendarPageInner() {
       if (savedPost.hasImage) {
         setDrawerImageLoading(true);
         const targetId = savedPost.id;
-        getImage(targetId).then((img) => {
-          // Only set if still viewing same post
+        drawerPostId.current = targetId;
+        getPostImage(targetId).then((img) => {
+          if (drawerPostId.current !== targetId) return; // another day was opened meanwhile
           setDrawerImage(img);
           setDrawerImageLoading(false);
         }).catch(() => {
@@ -866,43 +873,25 @@ function CalendarPageInner() {
       const generatedCaption: string = captionData.caption ?? "";
       const generatedHashtags: string = captionData.hashtags ?? "";
 
-      // Apply image treatment
-      let finalImage = drawerImage;
-      if (savedPostForDay.imageStyle === "photo_text") {
-        finalImage = await applyPhotoWithText(drawerImage, generatedCaption);
-      } else if (savedPostForDay.imageStyle === "branding_photo" && activeBrandProfile) {
-        finalImage = await applyBrandingPhotoOnly(drawerImage, {
-          primaryColor: activeBrandProfile.primaryColor,
-          secondaryColor: activeBrandProfile.secondaryColor,
-          logoBase64: activeBrandProfile.logoBase64,
-          website: activeBrandProfile.website,
-          phone: activeBrandProfile.phone,
-        });
-      } else if (savedPostForDay.imageStyle === "brand_photo_text" && activeBrandProfile) {
-        finalImage = await applyBrandingWithPhotoAndText(drawerImage, generatedCaption, {
-          primaryColor: activeBrandProfile.primaryColor,
-          secondaryColor: activeBrandProfile.secondaryColor,
-          logoBase64: activeBrandProfile.logoBase64,
-          website: activeBrandProfile.website,
-          phone: activeBrandProfile.phone,
-        });
-      } else {
-        finalImage = applyRawTreatment(drawerImage);
-      }
+      const finalImage = savedPostForDay.imageStyle === "raw"
+        ? drawerImage
+        : await composePost({
+            photo: drawerImage,
+            style: savedPostForDay.imageStyle,
+            headline: cleanHeadline("", generatedCaption),
+            brand: {
+              name: activeBrandProfile?.profileName ?? activeBrandProfile?.name,
+              primaryColor: activeBrandProfile?.primaryColor,
+              secondaryColor: activeBrandProfile?.secondaryColor,
+              logoBase64: activeBrandProfile?.logoBase64,
+              website: activeBrandProfile?.website,
+              phone: activeBrandProfile?.phone,
+            },
+          });
 
       // Save final image to IndexedDB (replaces raw)
       await saveImage(savedPostForDay.id, finalImage);
       setDrawerImage(finalImage);
-
-      // Update localStorage gallery entry
-      const gallery: any[] = JSON.parse(localStorage.getItem("ath_gallery") || "[]");
-      const updatedGallery = gallery.map((p) => {
-        if (p.id === savedPostForDay.id) {
-          return { ...p, caption: generatedCaption, hashtags: generatedHashtags, postType: "Media Post" };
-        }
-        return p;
-      });
-      localStorage.setItem("ath_gallery", JSON.stringify(updatedGallery));
 
       // Update dayPostsMap in state
       const updatedPost = { ...savedPostForDay, caption: generatedCaption, hashtags: generatedHashtags, postType: "Media Post" };
@@ -966,8 +955,7 @@ function CalendarPageInner() {
       sp.set("hashtagCount", String(customConfig.hashtagCount || HASHTAG_COUNT_MAP[p.hashtagPack] || 12));
       if (customConfig.specificRequest) sp.set("specificRequest", customConfig.specificRequest);
       if (customConfig.photoSource === "library" && customConfig.selectedAssetId) {
-        sp.set("selectedAssetId", customConfig.selectedAssetId);
-        sp.set("photoSource", "library");
+        sp.set("mediaAssetId", customConfig.selectedAssetId);
       }
       sp.set("day", String(p.day));
       sp.set("month", String(currentMonth + 1));
@@ -994,6 +982,8 @@ function CalendarPageInner() {
       sp.set("captionLength", capitalize(p.captionLength));
       sp.set("hashtagCount", String(HASHTAG_COUNT_MAP[p.hashtagPack] || 12));
       sp.set("day", String(p.day));
+      sp.set("month", String(currentMonth + 1));
+      sp.set("year", String(currentYear));
       sp.set("title", p.holidayName || p.postType);
       sp.set("detail", p.detail);
       if (p.pillarType) {
@@ -1002,7 +992,7 @@ function CalendarPageInner() {
       if (extraDetails.trim()) {
         sp.set("specificRequest", extraDetails.trim());
       } else if (p.pillarType) {
-        const template = getTemplate(nicheKey);
+        const template = nicheKey ? getTemplate(nicheKey) : generatedTemplate;
         const pillar = template?.pillars[p.pillarType];
         if (pillar?.postIdeas?.length) {
           const topic = pillar.postIdeas[p.day % pillar.postIdeas.length];
@@ -1021,7 +1011,7 @@ function CalendarPageInner() {
       Math.random().toString(36).substring(2, 15);
     sp.set("genId", genId);
 
-    window.location.href = `/post?${sp.toString()}`;
+    router.push(`/post?${sp.toString()}`);
   }
 
   /* ---- Copy/download for saved view ---- */
@@ -1044,13 +1034,9 @@ function CalendarPageInner() {
 
   function downloadDrawerImage() {
     if (!drawerImage) return;
-    const a = document.createElement("a");
-    a.href = drawerImage;
-    a.download = "post.jpg";
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    addToast("Image downloaded!", "success");
+    saveToDevice(drawerImage, "post.jpg")
+      .then(() => addToast("Image saved", "success"))
+      .catch(() => addToast("The image couldn\'t be saved. Please try again.", "error"));
   }
 
   const isToday = (day: number) => {
@@ -1698,48 +1684,6 @@ function CalendarPageInner() {
 
           {/* Mobile List View */}
           <div style={styles.mobileListContainer} className="mobile-calendar">
-
-          {/* Generate template CTA — mobile */}
-          {showGenerateTemplateBtn && (
-            <div style={{
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              padding: "36px 20px",
-              background: "linear-gradient(135deg, rgba(124,58,237,0.08) 0%, rgba(44,107,237,0.08) 100%)",
-              border: "1px dashed rgba(124,58,237,0.3)",
-              borderRadius: 16,
-              marginBottom: 16,
-              gap: 14,
-              textAlign: "center",
-            }}>
-              <div style={{ fontSize: 36 }}>✨</div>
-              <div>
-                <div style={{ fontSize: 16, fontWeight: 800, color: "#e6edf7", marginBottom: 6 }}>
-                  Set up your content calendar
-                </div>
-                <div style={{ fontSize: 13, opacity: 0.7, color: "#e6edf7" }}>
-                  AI will build a custom strategy for <strong style={{ color: "#a78bfa" }}>{nicheLabel}</strong>
-                </div>
-              </div>
-              <button
-                onClick={generateNicheTemplate}
-                style={{
-                  background: "linear-gradient(135deg, #7c3aed 0%, #2c6bed 100%)",
-                  border: "none",
-                  borderRadius: 12,
-                  padding: "12px 24px",
-                  color: "#fff",
-                  fontWeight: 800,
-                  fontSize: 14,
-                  cursor: "pointer",
-                  boxShadow: "0 4px 14px rgba(124,58,237,0.4)",
-                }}
-              >
-                Generate template for {MONTHS[currentMonth]}
-              </button>
-            </div>
-          )}
 
           {(needsGeneratedTemplate && !generatedTemplate) ? null : plan.map((dayPlan) => {
               const dayOfWeek = WEEKDAYS[dayPlan.date.getDay()];

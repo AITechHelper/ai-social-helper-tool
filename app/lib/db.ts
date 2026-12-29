@@ -10,7 +10,7 @@ export type SubscriptionStatus = "active" | "inactive" | "past_due";
 export type Plan = "free" | "basic" | "pro" | "premium";
 
 export const PLAN_TOKENS: Record<Plan, number> = {
-  free: 2,
+  free: 10,
   basic: 30,
   pro: 60,
   premium: 120,

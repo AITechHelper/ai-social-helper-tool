@@ -15,18 +15,7 @@ const isPublicRoute = createRouteMatcher([
   "/api/instagram/callback",
   "/api/facebook/callback",
   "/api/auth/apple-native",
-]);
-
-// Routes that require subscription (protected app routes)
-const isProtectedAppRoute = createRouteMatcher([
-  "/dashboard(.*)",
-  "/generator(.*)",
-  "/calendar(.*)",
-  "/post(.*)",
-  "/api/generate(.*)",
-  "/realtor-calendar",
-  "/fitness-coach-calendar",
-  "/restaurant-calendar",
+  "/api/cron(.*)", // checks its own secret
 ]);
 
 // Niche-specific calendar URL → template key mapping
@@ -53,23 +42,6 @@ export default clerkMiddleware(async (auth, req: NextRequest) => {
     if (!userId) {
       return NextResponse.redirect(new URL("/get-started", req.url));
     }
-    // Check subscription before serving dashboard
-    const checkUrl = new URL("/api/check-subscription", req.url);
-    try {
-      const response = await fetch(checkUrl, {
-        headers: { cookie: req.headers.get("cookie") || "" },
-      });
-      if (response.ok) {
-        const data = await response.json();
-        if (data.status !== "active") {
-          return NextResponse.redirect(new URL("/subscribe", req.url));
-        }
-      } else {
-        return NextResponse.redirect(new URL("/subscribe", req.url));
-      }
-    } catch {
-      // On error let through — dashboard will handle it
-    }
     // Rewrite internally to /dashboard — URL stays as aisocialhelper.com
     return NextResponse.rewrite(new URL("/dashboard", req.url));
   }
@@ -84,33 +56,6 @@ export default clerkMiddleware(async (auth, req: NextRequest) => {
     const signInUrl = new URL("/sign-in", req.url);
     signInUrl.searchParams.set("redirect_url", pathname);
     return NextResponse.redirect(signInUrl);
-  }
-
-  // For protected app routes, check subscription status
-  if (isProtectedAppRoute(req)) {
-    // Check subscription via API call to avoid direct DB access in edge middleware
-    const checkUrl = new URL("/api/check-subscription", req.url);
-    try {
-      const response = await fetch(checkUrl, {
-        headers: {
-          cookie: req.headers.get("cookie") || "",
-        },
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        if (data.status !== "active") {
-          return NextResponse.redirect(new URL("/subscribe", req.url));
-        }
-      } else {
-        // If check fails, redirect to subscribe as fallback
-        return NextResponse.redirect(new URL("/subscribe", req.url));
-      }
-    } catch {
-      // On error, let the request through - page will handle auth
-      // This prevents blocking if the API is temporarily unavailable
-      return NextResponse.next();
-    }
   }
 
   // Rewrite niche-specific calendar URLs → /calendar?niche=KEY (URL stays clean)

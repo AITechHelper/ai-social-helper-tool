@@ -11,9 +11,10 @@ export async function GET(request: NextRequest) {
     }
 
     const { searchParams } = new URL(request.url);
-    const limit = parseInt(searchParams.get("limit") ?? "50");
+    const limit = Math.min(200, Math.max(1, parseInt(searchParams.get("limit") ?? "50") || 50));
+    const month = searchParams.get("month");
 
-    const posts = await getPosts(userId, limit);
+    const posts = await getPosts(userId, limit, month && /^\d{4}-\d{2}$/.test(month) ? month : undefined);
     return NextResponse.json({ posts });
   } catch (error) {
     console.error("Error fetching posts:", error);
