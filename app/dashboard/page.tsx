@@ -332,7 +332,7 @@ export default function DashboardPage() {
     if (!selectedPost || !postImages[selectedPost.id]) return;
     const a = document.createElement("a");
     a.href = postImages[selectedPost.id];
-    a.download = `ai-tech-helper-${selectedPost.id}.png`;
+    a.download = `post-${selectedPost.id}.jpg`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);

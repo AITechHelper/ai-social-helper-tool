@@ -4,6 +4,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import OpenAI from "openai";
+import { TEXT_MODEL, TEXT_REASONING } from "../../lib/aiModels";
 import { updateProfile } from "../../lib/brandProfiles";
 
 export const runtime = "nodejs";
@@ -65,13 +66,14 @@ Rules:
 - Each pillar should serve a distinct strategic purpose for a ${niche}`;
 
   const completion = await openai.chat.completions.create({
-    model: "gpt-4.1-mini",
+    model: TEXT_MODEL,
+    reasoning_effort: TEXT_REASONING,
     messages: [
       { role: "system", content: systemPrompt },
       { role: "user", content: `Generate the complete social media content template for: ${niche}` },
     ],
     temperature: 0.7,
-    max_tokens: 4096,
+    max_completion_tokens: 4096,
   });
 
   const raw = completion.choices[0].message.content?.trim() ?? "";

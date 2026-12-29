@@ -1046,7 +1046,7 @@ function CalendarPageInner() {
     if (!drawerImage) return;
     const a = document.createElement("a");
     a.href = drawerImage;
-    a.download = "ai-tech-helper.png";
+    a.download = "post.jpg";
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);

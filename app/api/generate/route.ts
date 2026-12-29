@@ -4,6 +4,7 @@ import { auth } from "@clerk/nextjs/server";
 import OpenAI from "openai";
 import { getTokenStatus, useToken, type TokenStatus } from "../../lib/tokens";
 import { getTemplate, buildPillarPromptEnrichment, getRandomPillarScene, nicheKeyFromLabel, type ContentPillar } from "../../lib/nicheTemplates";
+import { IMAGE_MODEL, TEXT_MODEL, TEXT_REASONING } from "../../lib/aiModels";
 
 export const runtime = "nodejs";
 
@@ -138,7 +139,8 @@ async function rewriteImagePromptToBeSafe(
   originalPrompt: string
 ) {
   const resp = await client.responses.create({
-    model: "gpt-4.1-mini",
+    model: TEXT_MODEL,
+    reasoning: { effort: TEXT_REASONING },
     input: [
       {
         role: "user",
@@ -162,7 +164,7 @@ ${originalPrompt}`,
   const parsed = JSON.parse(raw || "{}");
 
   logUsage("Safety Rewrite", resp.usage, {
-    model: "gpt-4.1-mini",
+    model: TEXT_MODEL,
     original_prompt_chars: originalPrompt.length,
   });
 
@@ -949,7 +951,8 @@ ${imageDescription ? `\nIMAGE SCENE DIRECTION — when generating scene_plan, ba
 `;
 
     const textResp = await client.responses.create({
-      model: "gpt-4.1-mini",
+      model: TEXT_MODEL,
+    reasoning: { effort: TEXT_REASONING },
       instructions: textInstructions,
       input: textInput,
       temperature: 0.55,
@@ -957,7 +960,7 @@ ${imageDescription ? `\nIMAGE SCENE DIRECTION — when generating scene_plan, ba
     });
 
     logUsage("Text Generation (caption/hashtags/scene)", textResp.usage, {
-      model: "gpt-4.1-mini",
+      model: TEXT_MODEL,
       instructions_chars: textInstructions.length,
       input_chars: textInput.length,
     });
@@ -1102,13 +1105,15 @@ ${imageDescription ? `\nIMAGE SCENE DIRECTION — when generating scene_plan, ba
 
     async function doGenerate(prompt: string) {
       const img = await client.images.generate({
-        model: "gpt-image-1",
+        model: IMAGE_MODEL,
         prompt,
         size: "1024x1024",
+        output_format: "jpeg", // Instagram only takes JPEG
+        output_compression: 92,
       });
 
       logUsage("Image Generation", null, {
-        model: "gpt-image-1",
+        model: IMAGE_MODEL,
         size: "1024x1024",
         prompt_chars: prompt.length,
       });
@@ -1122,14 +1127,16 @@ ${imageDescription ? `\nIMAGE SCENE DIRECTION — when generating scene_plan, ba
       const refBlob = dataUrlToBlob(dataUrl, "reference.png");
 
       const img = await (client.images as any).edit({
-        model: "gpt-image-1",
+        model: IMAGE_MODEL,
         image: refBlob,
         prompt,
         size: "1024x1024",
+        output_format: "jpeg",
+        output_compression: 92,
       });
 
       logUsage("Image Edit", null, {
-        model: "gpt-image-1",
+        model: IMAGE_MODEL,
         size: "1024x1024",
         prompt_chars: prompt.length,
       });
@@ -1184,7 +1191,7 @@ ${imageDescription ? `\nIMAGE SCENE DIRECTION — when generating scene_plan, ba
       caption,
       hashtags,
       why: "",
-      imageBase64: `data:image/png;base64,${b64}`,
+      imageBase64: `data:image/jpeg;base64,${b64}`,
       imagePrompt: imageInstruction,
       createdAt: Date.now(),
     };
@@ -1218,12 +1225,3 @@ ${imageDescription ? `\nIMAGE SCENE DIRECTION — when generating scene_plan, ba
     return jsonError(err?.message || "Server error", err?.stack || String(err));
   }
 }
-
-// TOKEN COST ANALYSIS FOR SINGLE GENERATION:
-//
-// Typical API Calls per Generation:
-// 1. Text Generation (gpt-4.1-mini): ~2,000 prompt + 500 completion tokens
-// 2. Image Generation (gpt-image-1): 1x 1024x1024 image
-// 3. Safety Rewrite (gpt-4.1-mini): ~1,500 prompt + 300 completion tokens (only if rejected)
-//
-// Total per generation: ~2,500 tokens + 1 image (typical case)

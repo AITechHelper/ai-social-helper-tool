@@ -14,6 +14,14 @@ const nextConfig: NextConfig = {
           { key: "X-Frame-Options", value: "ALLOWALL" },
         ],
       },
+      {
+        // The "connect your account?" page must never be hidden inside another site
+        source: "/api/:network(instagram|facebook)/callback",
+        headers: [
+          { key: "Content-Security-Policy", value: "frame-ancestors 'none';" },
+          { key: "X-Frame-Options", value: "DENY" },
+        ],
+      },
     ];
   },
 };

@@ -1,5 +1,6 @@
 import { auth } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
+import { createOAuthState, oauthCookieName, oauthCookieOptions } from "../../../lib/oauthState";
 
 // GET /api/facebook/connect — redirect user to Facebook OAuth
 export async function GET() {
@@ -13,6 +14,8 @@ export async function GET() {
     const redirectUri = `${process.env.NEXT_PUBLIC_APP_URL || "https://aitechhelper-tool.vercel.app"}/api/facebook/callback`;
     const scope = "business_management,pages_show_list,pages_manage_posts";
 
+    const { state, nonce } = createOAuthState(userId, "facebook");
+
     const authUrl =
       `https://www.facebook.com/v21.0/dialog/oauth` +
       `?client_id=${appId}` +
@@ -20,9 +23,11 @@ export async function GET() {
       `&response_type=code` +
       `&scope=${encodeURIComponent(scope)}` +
       `&auth_type=rerequest` +
-      `&state=${userId}`;
+      `&state=${encodeURIComponent(state)}`;
 
-    return NextResponse.redirect(authUrl);
+    const response = NextResponse.redirect(authUrl);
+    response.cookies.set(oauthCookieName("facebook"), nonce, oauthCookieOptions);
+    return response;
   } catch (error) {
     console.error("Facebook connect error:", error);
     return NextResponse.redirect(

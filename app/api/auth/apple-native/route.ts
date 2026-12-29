@@ -1,21 +1,18 @@
 import { clerkClient } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 import { upsertUserEntitlement } from "@/app/lib/db";
+import { verifyAppleIdentityToken } from "@/app/lib/appleToken";
 
 export async function POST(req: Request) {
   let identityToken: string;
-  let email: string | undefined;
   let givenName: string | undefined;
   let familyName: string | undefined;
-  let user: string | undefined;
 
   try {
     const body = await req.json();
     identityToken = body.identityToken;
-    email = body.email || undefined;
     givenName = body.givenName || undefined;
     familyName = body.familyName || undefined;
-    user = body.user || undefined;
   } catch {
     return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
   }
@@ -27,19 +24,10 @@ export async function POST(req: Request) {
   let appleUserId: string;
   let appleEmail: string | undefined;
   try {
-    const payloadB64 = identityToken.split(".")[1];
-    const padded = payloadB64.replace(/-/g, "+").replace(/_/g, "/");
-    const json = Buffer.from(padded, "base64").toString("utf-8");
-    const payload = JSON.parse(json);
-    appleUserId = payload.sub;
-    appleEmail = payload.email || email;
-    console.log("Apple sub:", appleUserId, "email:", appleEmail);
-  } catch {
-    return NextResponse.json({ error: "Failed to parse Apple identity token" }, { status: 400 });
-  }
-
-  if (!appleUserId) {
-    return NextResponse.json({ error: "Apple identity token missing sub claim" }, { status: 400 });
+    ({ sub: appleUserId, email: appleEmail } = await verifyAppleIdentityToken(identityToken));
+  } catch (e: any) {
+    console.error("Apple token rejected:", e?.code || e?.message);
+    return NextResponse.json({ error: "Apple sign in could not be verified. Please try again." }, { status: 401 });
   }
 
   try {
@@ -49,7 +37,6 @@ export async function POST(req: Request) {
     // 1. Look up by externalId (Apple sub)
     try {
       const byExternalId = await client.users.getUserList({ externalId: [appleUserId] });
-      console.log("By externalId:", byExternalId.totalCount);
       if (byExternalId.totalCount > 0) clerkUserId = byExternalId.data[0].id;
     } catch (e: any) {
       console.error("getUserList externalId failed:", e?.message);
@@ -59,7 +46,6 @@ export async function POST(req: Request) {
     if (!clerkUserId && appleEmail) {
       try {
         const byEmail = await client.users.getUserList({ emailAddress: [appleEmail] });
-        console.log("By email:", byEmail.totalCount);
         if (byEmail.totalCount > 0) {
           clerkUserId = byEmail.data[0].id;
           await client.users.updateUser(clerkUserId, { externalId: appleUserId });

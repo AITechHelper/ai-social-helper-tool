@@ -7,7 +7,9 @@
     "preview": "next dev -p 3001",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@capacitor/android": "^8.1.0",
@@ -22,6 +24,7 @@
     "@runwayml/sdk": "^3.17.0",
     "@vercel/blob": "^2.3.2",
     "firebase-admin": "^13.8.0",
+    "jose": "^6.3.1",
     "lumaai": "^1.19.1",
     "next": "16.1.2",
     "openai": "^6.16.0",
@@ -31,12 +34,13 @@
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
-    "@types/node": "^20",
+    "@types/node": "^22.20.8",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.1.2",
     "tailwindcss": "^4",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^5.1.2"
   }
 }

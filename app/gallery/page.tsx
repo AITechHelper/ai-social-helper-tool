@@ -269,7 +269,7 @@ export default function GalleryPage() {
     if (!selectedImage || !selectedPost) return;
     const a = document.createElement("a");
     a.href = selectedImage;
-    a.download = `ai-tech-helper-${selectedPost.id}.png`;
+    a.download = `post-${selectedPost.id}.jpg`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);

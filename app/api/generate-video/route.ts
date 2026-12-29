@@ -1,12 +1,13 @@
 // app/api/generate-video/route.ts
 // Starts a Runway Gen-4 video generation job.
-// Uses GPT-4o to build a cinematic prompt AND generate caption + hashtags in parallel.
+// Uses AI to build a cinematic prompt AND generate caption + hashtags in parallel.
 // Returns { generationId, enrichedPrompt, caption, hashtags, tempBlobUrl? } immediately.
 
 import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import RunwayML from "@runwayml/sdk";
 import OpenAI from "openai";
+import { TEXT_MODEL, TEXT_REASONING } from "../../lib/aiModels";
 import { getTokenStatus, useToken } from "../../lib/tokens";
 import { uploadTempImage } from "../../lib/videoBlob";
 
@@ -127,12 +128,13 @@ ${colorHint}
   ].filter(Boolean).join("\n");
 
   const res = await openai.chat.completions.create({
-    model: "gpt-4o",
+    model: TEXT_MODEL,
+    reasoning_effort: TEXT_REASONING,
     messages: [
       { role: "system", content: systemPrompt },
       { role: "user",   content: userMessage   },
     ],
-    max_tokens: 350,
+    max_completion_tokens: 350,
     temperature: 0.8,
   });
 
@@ -174,12 +176,13 @@ ${pillarContext}` : ""}`;
   const userMessage = `Video topic: "${userTopic}"`;
 
   const res = await openai.chat.completions.create({
-    model: "gpt-4o",
+    model: TEXT_MODEL,
+    reasoning_effort: TEXT_REASONING,
     messages: [
       { role: "system", content: systemPrompt },
       { role: "user",   content: userMessage   },
     ],
-    max_tokens: 400,
+    max_completion_tokens: 400,
     temperature: 0.75,
     response_format: { type: "json_object" },
   });

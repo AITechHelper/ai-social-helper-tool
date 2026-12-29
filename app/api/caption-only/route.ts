@@ -1,6 +1,7 @@
 import { auth } from "@clerk/nextjs/server";
 import { NextRequest, NextResponse } from "next/server";
 import OpenAI from "openai";
+import { TEXT_MODEL, TEXT_REASONING } from "../../lib/aiModels";
 
 const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 
@@ -38,10 +39,11 @@ Rules:
 The hashtags field should be ${hashtagCount} relevant hashtags as a single space-separated string (e.g. "#realestate #homebuying").`;
 
     const completion = await openai.chat.completions.create({
-      model: "gpt-4o-mini",
+      model: TEXT_MODEL,
+    reasoning_effort: TEXT_REASONING,
       messages: [{ role: "user", content: prompt }],
       response_format: { type: "json_object" },
-      max_tokens: 600,
+      max_completion_tokens: 600,
       temperature: 0.8,
     });
 

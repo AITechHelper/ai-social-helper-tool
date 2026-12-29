@@ -117,7 +117,7 @@ export async function applyBrandOverlay(
       }
     }
 
-    return canvas.toDataURL("image/png");
+    return canvas.toDataURL("image/jpeg", 0.93);
   } catch {
     // If anything fails, return the original image unchanged
     return imageBase64;
